@@ -1,0 +1,33 @@
+# PayeeLock | 24-hour build spec
+
+Give finance one decision: authorize a contractor installment. An agent can then reconcile an invoice and release exactly that payment. The demo succeeds when Maya is a verified vendor and her wallet still cannot receive Ravi's installment.
+
+## Execution order
+
+Codex should read [IDEA.md](IDEA.md) and [AGENT.md](AGENT.md), then implement one phase at a time. Run each phase's exit check and leave the command and result for the next phase. Hours are elapsed build time.
+
+| Hours | Spec | Deliverable |
+| --- | --- | --- |
+| 0–2 | [1. Governed account](specs/01-governed-account.md) | Pinned dependencies, account and verified execution path |
+| 2–9 | [2. Payment proof](specs/02-payment-proof.md) | Scripted wrong-wallet rejection, finance-role rejection and correct payout |
+| 9–14 | [3. Invoice to settlement](specs/03-invoice-to-settlement.md) | Server-side extraction, reconciliation and retry-safe settlement |
+| 14–18 | [4. Judge-facing page](specs/04-judge-page.md) | One editable invoice flow with chain evidence |
+| 18–24 | [5. Verification and submission](specs/05-verification-and-submission.md) | Rehearsed demo, evidence, video and sponsor handoff |
+
+## Shared decisions
+
+- Use Next.js, TypeScript, viem and Solidity. One company, one governed Account, two synthetic vendors, one Demo USD token and one open installment for the walkthrough. Pasted text stands in for the inbox. Defer OCR, email ingestion, scheduling, exports and additional chains.
+- Target Base Sepolia, chain ID `84532`. The public npm registry reported `@bloxchain/sdk@2.0.2` and `@bloxchain/contracts@2.0.0` on 2026-12-05. Recheck latest at build time and lock the tested pair. [SDK registry](https://registry.npmjs.org/@bloxchain/sdk/latest) · [Contracts registry](https://registry.npmjs.org/@bloxchain/contracts/latest)
+- Start with the sponsor's BasicFactory → BasicAccount example. Catalog `createx-v1.1.0` lists factory `0xd0b7fb73518a6f02a06213c909ecb9f410c48da8` and template `0xcd82b509a099b69e612ebc8c20bbe9f900b17402`. Each build gets its own Account address. [Official example](https://github.com/PracticalParticle/Bloxchain-Protocol#integrate-with-the-sdk) · [Deployment manifest](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/official-deployed-addresses.json)
+- Planned custody is a payout contract holding a bounded Demo USD balance. Use this route only after proving per-role target and operation restrictions. A supported governed Account extension that holds the tokens and enforces equivalent restrictions is the fallback.
+
+| Actor | Permitted operations |
+| --- | --- |
+| Finance, separate wallet | Authorize, cancel and issue a verified replacement through governance |
+| Agent, restricted server signer | Submit settlement against existing terms. Holds testnet gas only |
+| Account administrator | Configure governance. Keep administrative and recovery credentials outside the app |
+| Contractor | Provide invoice text. Needs no signing key for this flow |
+
+An obligation is identified by company, work order and installment. Each authorization starts Open and ends Paid or Cancelled. Only a confirmed cancellation permits a replacement version. Paid closes the obligation permanently. Invoice numbers are display metadata. Keep raw text and excerpts off-chain.
+
+**Build record.** During phases 1–2, append the actual installed versions, example revision, network, Account, custody and token addresses, role assignments, permitted calls, failure signal and evidence links here. Until those checks run, the catalog entries above are the only recorded addresses.
