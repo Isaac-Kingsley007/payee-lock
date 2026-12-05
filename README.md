@@ -18,7 +18,9 @@ npm run demo:proof -- --local
 npm run demo:setup -- --local
 ```
 
-The proof pays its installment. The setup command mints a fresh Account and seeds a new installment for the page. Copy `.env.example` to `.env.local` and set `PAYEELOCK_LOCAL_FIXTURE=1` to use the synthetic extractor. For live model extraction, set `OPENAI_API_KEY` and `PAYEELOCK_MODEL` instead.
+The proof pays its installment. The setup command mints a fresh Account and seeds a new installment for the page. Copy `.env.example` to `.env.local` and set `PAYEELOCK_LOCAL_FIXTURE=1` to use the synthetic extractor on Anvil.
+
+For live invoice extraction, set `GEMINI_API_KEY` in `.env.local`, keep `PAYEELOCK_MODEL=gemini-3.1-flash-lite` and set `PAYEELOCK_LOCAL_FIXTURE=0`. Gemini 3.1 Flash-Lite has a free tier subject to Google's limits. [Create a Gemini API key](https://aistudio.google.com/apikey) · [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite)
 
 Run `npm run dev` and open http://localhost:3000. Process Changed wallet, then run `npm run demo:wrong-wallet` in another terminal. After the rejection appears, process Corrected invoice and Duplicate invoice. The last two steps reference the same payment.
 
