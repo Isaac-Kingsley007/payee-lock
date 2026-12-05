@@ -5,3 +5,4 @@ node_modules/
 .payeelock/
 *.tsbuildinfo
 next-env.d.ts
+/*.txt
