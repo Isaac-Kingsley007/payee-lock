@@ -30,4 +30,8 @@ Codex should read [IDEA.md](IDEA.md) and [AGENT.md](AGENT.md), then implement on
 
 An obligation is identified by company, work order and installment. Each authorization starts Open and ends Paid or Cancelled. Only a confirmed cancellation permits a replacement version. Paid closes the obligation permanently. Invoice numbers are display metadata. Keep raw text and excerpts off-chain.
 
-**Build record.** During phases 1–2, append the actual installed versions, example revision, network, Account, custody and token addresses, role assignments, permitted calls, failure signal and evidence links here. Until those checks run, the catalog entries above are the only recorded addresses.
+## Build record
+
+Installed SDK 2.0.2 and contracts 2.0.0. The setup uses the BasicFactory mint example and release artifacts from the npm package. Finance signs authorize/cancel, the agent signs settle, and a separate broadcaster submits those signed operations. Each signer needs the generic GuardController handler permission and its permitted payout selectors. Only the payout contract is whitelisted. Custody is held by the payout contract.
+
+Local proof ran on Anvil 31337. Account `0x763e69d24a03c0c8B256e470D9fE9e0753504D07`, payout `0x09635f643e140090a9a8dcd712ed6285858cebef`, token `0x7a2088a1bfc9d81c55368ae168c2c02570cb814f`. Wrong wallet produced a successful outer receipt with Bloxchain status Failed and payout error selector `0xfdff204a`. Agent authorization reverted at the Account. Payment completed and moved 250 Demo USD to Ravi. These addresses and receipts belong to the local run. Public deployment and explorer evidence require funded Base Sepolia signers.
