@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { encodeFunctionData, erc20Abi, getAddress, toFunctionSelector, type Address, type Hex } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
-import { getOfficialAddress } from '@bloxchain/sdk';
+import { getOfficialAddress, GUARD_CONTROLLER_FUNCTION_SELECTORS, TxAction } from '@bloxchain/sdk';
 import { clients, mintAccount, publicNetwork, officialMint } from '../lib/account';
 import { governance, operations, operationOutcome, requireCompleted, roles, roleId } from '../lib/governance';
 import { demoAmount, obligationId, payoutAbi, raviId } from '../lib/payout';
@@ -47,7 +47,14 @@ const targets = Object.fromEntries(await Promise.all(Object.entries(operations).
   [name, await engine.guard.getFunctionWhitelistTargets(toFunctionSelector(signature), owner.address)] as const)));
 for (const target of Object.values(targets)) assert.deepEqual(target.map(value => value.toLowerCase()), [payout.toLowerCase()]);
 const permissions = Object.fromEntries(await Promise.all(Object.entries(roles).map(async ([name, role]) =>
-  [name, await engine.rbac.getActiveRolePermissions(roleId(role), owner.address)])));
+  [name, await engine.rbac.getActiveRolePermissions(roleId(role), owner.address)] as const)));
+const handler = GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR;
+const restrictedGrants = permissions.agent.map(grant => [
+  grant.functionSelector, Number(grant.grantedActionsBitmap),
+]).sort();
+assert.deepEqual(restrictedGrants, [handler, toFunctionSelector(operations.settle)].sort()
+  .map(selector => [selector, 1 << TxAction.SIGN_META_REQUEST_AND_APPROVE]));
+assert.deepEqual(await engine.rbac.getWalletRoles(agent.address, owner.address), [roleId(roles.agent)]);
 console.log('Governed account', { chain: chain.id, account, payout, token, targets, permissions });
 
 const fund = await wallet(owner).writeContract({
