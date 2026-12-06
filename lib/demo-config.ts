@@ -6,8 +6,11 @@ import { governance } from './governance';
 import { obligationId } from './payout';
 
 export function demoConfig() {
-  const saved = JSON.parse(readFileSync('.payeelock/deployment.json', 'utf8'));
+  const hosted = process.env.PAYEELOCK_DEPLOYMENT_JSON?.trim();
+  if (process.env.VERCEL === '1' && !hosted) throw new Error('Missing Vercel deployment configuration');
+  const saved = JSON.parse(hosted || readFileSync('.payeelock/deployment.json', 'utf8'));
   if (saved.chainId !== 31337 && saved.chainId !== 84532) throw new Error('Unsupported demo chain');
+  if (process.env.VERCEL === '1' && saved.chainId !== 84532) throw new Error('Vercel requires a Base Sepolia deployment');
   const local = saved.chainId === 31337;
   const rpc = local ? 'http://127.0.0.1:8545' : process.env.PAYEELOCK_RPC_URL;
   if (!rpc) throw new Error('Missing testnet RPC');

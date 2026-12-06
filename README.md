@@ -36,6 +36,13 @@ Set the RPC, CLI keys and addresses listed in `.env.example`. The demo commands 
 
 The [project spec](PROJECT_SPEC.md) records the local deployment and sponsor versions. Run `npm run typecheck` and `npm run build` to verify the app. All vendor data and invoices are synthetic. Finance approves the debt and verifies a legitimate wallet change through an independent channel before cancelling and replacing the authorization. Base Sepolia receipts, public repository, recording and form submission are pending.
 
+## Deploy the demo on Vercel
+
+1. Use the **Next.js** framework preset, **Node.js 22.x** and the existing `npm run build` command. Seed an installment once from your local terminal with `npm run demo:setup` if you need a fresh one. The selected deployment should have chain ID `84532`.
+2. Create an Upstash Redis database and connect it to the Vercel project, or copy its REST URL and write-capable REST token into `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. The hosted app uses Redis for its pending payment journal and presenter receipts. [Upstash Vercel integration](https://upstash.com/docs/redis/howto/vercelintegration)
+3. In Vercel's Production environment variables, set `PAYEELOCK_DEPLOYMENT_JSON` to the contents of `.payeelock/deployment.json` from the Base Sepolia setup. In PowerShell, `Get-Content -Raw .payeelock/deployment.json` displays that public JSON. Also set `PAYEELOCK_RPC_URL`, `PAYEELOCK_AGENT_KEY`, `PAYEELOCK_BROADCASTER_KEY`, `GEMINI_API_KEY`, `PAYEELOCK_MODEL` and `PAYEELOCK_LOCAL_FIXTURE=0`. Keep the owner and finance keys in the local setup environment. Redeploy after adding the variables. [Vercel environment variables](https://vercel.com/docs/environment-variables/managing-environment-variables)
+4. To show **Confirmed rejection** on the hosted page, put the same Upstash URL and token in your local `.env.local` and run `npm run demo:wrong-wallet` against the same Base Sepolia deployment. The command records the confirmed rejection in Redis so the hosted page can display it.
+
 ## Record the walkthrough
 
 | Time | Show |

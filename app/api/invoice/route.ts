@@ -7,7 +7,10 @@ export async function GET() {
   try {
     return Response.json(await demoStatus());
   } catch {
-    return Response.json({ error: 'Start the chain and run the demo setup first.' }, { status: 503 });
+    const error = process.env.VERCEL === '1'
+      ? 'Demo unavailable. Check the Base Sepolia deployment, RPC and shared storage settings.'
+      : 'Demo unavailable. Check that setup completed and the chain is reachable.';
+    return Response.json({ error }, { status: 503 });
   }
 }
 

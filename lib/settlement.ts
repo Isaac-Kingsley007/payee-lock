@@ -1,14 +1,12 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { basicAccountAbi } from '@bloxchain/sdk/abi';
 import { encodeFunctionData, formatUnits, isAddress, isAddressEqual, keccak256, parseUnits, TransactionReceiptNotFoundError, type Hex } from 'viem';
 import { demoConfig } from './demo-config';
+import { demoStore, type Attempt } from './demo-store';
 import { extractInvoice, sampleInvoice } from './invoice';
 import { payoutAbi, raviId } from './payout';
 import { operationOutcome } from './governance';
 
 type Demo = ReturnType<typeof demoConfig>;
-type Attempt = { hash: Hex; raw: Hex };
 const explorer = (demo: Demo, hash: Hex) => demo.local ? undefined : `https://sepolia.basescan.org/tx/${hash}`;
 
 async function snapshot(demo: Demo) {
@@ -21,19 +19,8 @@ async function snapshot(demo: Demo) {
   return { version, token, amount, due, status, approved };
 }
 
-function attemptStore<T>(run: (db: DatabaseSync) => T): T {
-  const db = new DatabaseSync('.payeelock/attempts.sqlite');
-  try {
-    db.exec('CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY, hash TEXT NOT NULL, raw TEXT NOT NULL)');
-    return run(db);
-  } finally {
-    db.close();
-  }
-}
-
+const demoScope = (demo: Demo) => `${demo.chainId}:${demo.account.toLowerCase()}:${demo.id}`;
 const attemptKey = (demo: Demo, version: bigint) => `${demo.chainId}:${demo.account}:${demo.id}:${version}`;
-const findAttempt = (key: string) => attemptStore(db =>
-  db.prepare('SELECT hash, raw FROM attempts WHERE id = ?').get(key) as Attempt | undefined);
 
 async function receiptOutcome(demo: Demo, attempt: Attempt) {
   const receipt = await demo.reader.getTransactionReceipt({ hash: attempt.hash }).catch(error => {
@@ -61,26 +48,21 @@ async function paidOutcome(demo: Demo, current: Awaited<ReturnType<typeof snapsh
     hash: event.transactionHash, link: explorer(demo, event.transactionHash) };
 }
 
-function presenterEvidence(demo: Demo) {
-  try {
-    const entry = JSON.parse(readFileSync('.payeelock/wrong-wallet.json', 'utf8'));
-    if (entry.account === demo.account && entry.id === demo.id) {
-      return { hash: entry.hash as Hex, link: explorer(demo, entry.hash) };
-    }
-  } catch { /* The presenter has not submitted the demo transaction. */ }
-}
-
 export async function demoStatus() {
   const demo = demoConfig();
+  const store = demoStore(demo.local);
   const current = await snapshot(demo);
-  const attempt = findAttempt(attemptKey(demo, current.version));
+  const [attempt, rejection] = await Promise.all([
+    current.status === 2 ? undefined : store.findAttempt(attemptKey(demo, current.version)),
+    store.findRejection(demoScope(demo)),
+  ]);
   return {
     chainId: demo.chainId, account: demo.account, ravi: demo.ravi, maya: demo.maya,
     fixture: demo.local && process.env.PAYEELOCK_LOCAL_FIXTURE === '1',
     approved: current.approved,
     samples: [sampleInvoice(demo.po, demo.maya, 'INV-12'), sampleInvoice(demo.po, demo.ravi, 'INV-12'), sampleInvoice(demo.po, demo.ravi, 'INV-13')],
     outcome: current.status === 2 ? await paidOutcome(demo, current, false) : attempt ? await receiptOutcome(demo, attempt) : undefined,
-    rejection: presenterEvidence(demo),
+    rejection: rejection ? { hash: rejection, link: explorer(demo, rejection) } : undefined,
   };
 }
 
@@ -111,13 +93,13 @@ export async function processInvoice(text: string) {
   if ((await demo.reader.getBlock()).timestamp < current.due) return review('The installment is not due yet.');
 
   const key = attemptKey(demo, current.version);
-  let attempt = findAttempt(key);
+  const store = demoStore(demo.local);
+  let attempt = await store.findAttempt(key);
   if (attempt) {
     const observed = await receiptOutcome(demo, attempt);
     if (observed.decision !== 'Confirmed rejection') return { ...observed, requested };
-    const previousHash = attempt.hash;
-    attemptStore(db => db.prepare('DELETE FROM attempts WHERE id = ? AND hash = ?').run(key, previousHash));
-    attempt = findAttempt(key);
+    await store.clearAttempt(key, attempt);
+    attempt = await store.findAttempt(key);
   }
   if (!attempt) {
     const { agent, relay, engine } = demo.signers();
@@ -130,11 +112,7 @@ export async function processInvoice(text: string) {
       data: encodeFunctionData({ abi: basicAccountAbi, functionName: 'requestAndApproveExecution', args: [meta] }),
     });
     const raw = await payer.signTransaction(transaction);
-    // The database chooses one signed transaction before any caller broadcasts.
-    attempt = attemptStore(db => {
-      db.prepare('INSERT OR IGNORE INTO attempts (id, hash, raw) VALUES (?, ?, ?)').run(key, keccak256(raw), raw);
-      return db.prepare('SELECT hash, raw FROM attempts WHERE id = ?').get(key) as Attempt;
-    });
+    attempt = await store.claimAttempt(key, { hash: keccak256(raw), raw });
   }
   const updated = await snapshot(demo);
   return { ...(updated.status === 2 ? await paidOutcome(demo, updated, true) : await receiptOutcome(demo, attempt)), requested };
@@ -142,6 +120,7 @@ export async function processInvoice(text: string) {
 
 export async function showWrongWallet() {
   const demo = demoConfig();
+  const store = demoStore(demo.local);
   const current = await snapshot(demo);
   if (current.status !== 1 || !isAddressEqual(current.approved.recipient, demo.ravi) ||
     !isAddressEqual(current.token, demo.token) || isAddressEqual(demo.maya, demo.ravi)) throw new Error('Unexpected demo fixture');
@@ -154,6 +133,6 @@ export async function showWrongWallet() {
   if (outcome.status !== 'failed' || outcome.result !== '0xfdff204a' || (await snapshot(demo)).status !== 1) {
     throw new Error(`Unexpected wrong-wallet outcome: ${outcome.status} (${hash})`);
   }
-  writeFileSync('.payeelock/wrong-wallet.json', JSON.stringify({ account: demo.account, id: demo.id, hash }));
+  await store.saveRejection(demoScope(demo), { account: demo.account, id: demo.id, hash });
   return outcome;
 }
