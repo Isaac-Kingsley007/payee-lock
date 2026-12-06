@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "demo:setup": "tsx scripts/demo.ts --setup-only",
-    "demo:proof": "tsx scripts/demo.ts",
-    "demo:wrong-wallet": "tsx scripts/wrong-wallet.ts",
+    "demo:setup": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/demo.ts --setup-only",
+    "demo:proof": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/demo.ts",
+    "demo:wrong-wallet": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/wrong-wallet.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start"

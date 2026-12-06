@@ -32,7 +32,7 @@ Payout holds Demo USD and enforces the current installment version, due time, to
 
 ## Base Sepolia
 
-Set the RPC, CLI keys and addresses listed in `.env.example` in the terminal environment. Fund the owner and broadcaster with Base Sepolia test ETH. Run `npm run demo:proof` to collect the proof and `npm run demo:setup` to configure a fresh Account. Both commands save the deployment at `.payeelock/deployment.json`. Supply only the RPC, agent and broadcaster credentials and model configuration to the web server.
+Set the RPC, CLI keys and addresses listed in `.env.example`. The demo commands load `.env` and then `.env.local` from the project root. Values already exported in the terminal take precedence. Fund the owner and broadcaster with Base Sepolia test ETH. Run `npm run demo:proof` to collect the proof and `npm run demo:setup` to configure a fresh Account. Both commands save the deployment at `.payeelock/deployment.json`. Supply only the RPC, agent and broadcaster credentials and model configuration to the web server.
 
 The [project spec](PROJECT_SPEC.md) records the local deployment and sponsor versions. Run `npm run typecheck` and `npm run build` to verify the app. All vendor data and invoices are synthetic. Finance approves the debt and verifies a legitimate wallet change through an independent channel before cancelling and replacing the authorization. Base Sepolia receipts, public repository, recording and form submission are pending.
 
