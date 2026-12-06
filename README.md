@@ -43,6 +43,8 @@ The [project spec](PROJECT_SPEC.md) records the local deployment and sponsor ver
 3. In Vercel's Production environment variables, set `PAYEELOCK_DEPLOYMENT_JSON` to the contents of `.payeelock/deployment.json` from the Base Sepolia setup. In PowerShell, `Get-Content -Raw .payeelock/deployment.json` displays that public JSON. Also set `PAYEELOCK_RPC_URL`, `PAYEELOCK_AGENT_KEY`, `PAYEELOCK_BROADCASTER_KEY`, `GEMINI_API_KEY`, `PAYEELOCK_MODEL` and `PAYEELOCK_LOCAL_FIXTURE=0`. Keep the owner and finance keys in the local setup environment. Redeploy after adding the variables. [Vercel environment variables](https://vercel.com/docs/environment-variables/managing-environment-variables)
 4. To show **Confirmed rejection** on the hosted page, put the same Upstash URL and token in your local `.env.local` and run `npm run demo:wrong-wallet` against the same Base Sepolia deployment. The command records the confirmed rejection in Redis so the hosted page can display it.
 
+An already-paid installment can stay online as a record of the demo. PayeeLock uses the saved transaction hash to open its original receipt. For a payment made outside the app before a hash was saved, you can set `PAYEELOCK_SETTLEMENT_HASH` to its Base Sepolia transaction hash. The app verifies that the receipt contains the settlement event for the configured payout contract and installment.
+
 ## Record the walkthrough
 
 | Time | Show |

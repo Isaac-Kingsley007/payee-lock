@@ -1,5 +1,5 @@
 import { basicAccountAbi } from '@bloxchain/sdk/abi';
-import { encodeFunctionData, formatUnits, isAddress, isAddressEqual, keccak256, parseUnits, TransactionReceiptNotFoundError, type Hex } from 'viem';
+import { encodeFunctionData, formatUnits, isAddress, isAddressEqual, keccak256, parseEventLogs, parseUnits, TransactionReceiptNotFoundError, type Hex } from 'viem';
 import { demoConfig } from './demo-config';
 import { demoStore, type Attempt } from './demo-store';
 import { extractInvoice, sampleInvoice } from './invoice';
@@ -38,14 +38,46 @@ async function receiptOutcome(demo: Demo, attempt: Attempt) {
   return { decision: 'Confirmed rejection', reason: 'The governed settlement failed.', hash: attempt.hash, link: explorer(demo, attempt.hash) };
 }
 
-async function paidOutcome(demo: Demo, current: Awaited<ReturnType<typeof snapshot>>, duplicate: boolean) {
-  const [event] = await demo.reader.getLogs({
-    address: demo.payout, event: payoutAbi[4], args: { obligation: demo.id, version: current.version },
-    fromBlock: demo.deploymentBlock,
-  });
-  if (!event?.transactionHash) return { decision: 'Pending', reason: 'Waiting for confirmed settlement evidence.' };
-  return { decision: duplicate ? 'Already paid' : 'Paid', reason: `Ravi received ${current.approved.amount} Demo USD.`,
-    hash: event.transactionHash, link: explorer(demo, event.transactionHash) };
+async function settlementHash(demo: Demo, version: bigint, attempt?: Attempt) {
+  const configuredHash = process.env.PAYEELOCK_SETTLEMENT_HASH?.trim();
+  const candidates = new Set([attempt?.hash, configuredHash]);
+  for (const hash of candidates) {
+    if (!hash || !/^0x[0-9a-f]{64}$/i.test(hash)) continue;
+    const receipt = await demo.reader.getTransactionReceipt({ hash: hash as Hex }).catch(() => undefined);
+    if (receipt?.status !== 'success') continue;
+    const logs = receipt.logs.filter(log => isAddressEqual(log.address, demo.payout));
+    const events = parseEventLogs({ abi: payoutAbi, eventName: 'Settled', logs });
+    if (events.some(event => event.args.obligation === demo.id && event.args.version === version)) {
+      return receipt.transactionHash;
+    }
+  }
+
+  // Public Base Sepolia RPCs can limit eth_getLogs to 200 blocks per request.
+  try {
+    const latest = await demo.reader.getBlockNumber();
+    const recentStart = latest > 199n ? latest - 199n : 0n;
+    const fromBlock = demo.deploymentBlock > recentStart ? demo.deploymentBlock : recentStart;
+    if (fromBlock > latest) return undefined;
+    const [event] = await demo.reader.getLogs({
+      address: demo.payout, event: payoutAbi[4], args: { obligation: demo.id, version },
+      fromBlock, toBlock: latest,
+    });
+    return event?.transactionHash ?? undefined;
+  } catch {
+    // A receipt lookup failure does not undo the confirmed Paid state.
+    return undefined;
+  }
+}
+
+async function paidOutcome(demo: Demo, current: Awaited<ReturnType<typeof snapshot>>, duplicate: boolean, attempt?: Attempt) {
+  const hash = await settlementHash(demo, current.version, attempt);
+  const reason = `Ravi received ${current.approved.amount} Demo USD.`;
+  return {
+    decision: duplicate ? 'Already paid' : 'Paid',
+    reason: hash ? reason : `${reason} The original transaction link is unavailable.`,
+    hash,
+    link: hash ? explorer(demo, hash) : undefined,
+  };
 }
 
 export async function demoStatus() {
@@ -53,7 +85,7 @@ export async function demoStatus() {
   const store = demoStore(demo.local);
   const current = await snapshot(demo);
   const [attempt, rejection] = await Promise.all([
-    current.status === 2 ? undefined : store.findAttempt(attemptKey(demo, current.version)),
+    store.findAttempt(attemptKey(demo, current.version)),
     store.findRejection(demoScope(demo)),
   ]);
   return {
@@ -61,7 +93,7 @@ export async function demoStatus() {
     fixture: demo.local && process.env.PAYEELOCK_LOCAL_FIXTURE === '1',
     approved: current.approved,
     samples: [sampleInvoice(demo.po, demo.maya, 'INV-12'), sampleInvoice(demo.po, demo.ravi, 'INV-12'), sampleInvoice(demo.po, demo.ravi, 'INV-13')],
-    outcome: current.status === 2 ? await paidOutcome(demo, current, false) : attempt ? await receiptOutcome(demo, attempt) : undefined,
+    outcome: current.status === 2 ? await paidOutcome(demo, current, false, attempt) : attempt ? await receiptOutcome(demo, attempt) : undefined,
     rejection: rejection ? { hash: rejection, link: explorer(demo, rejection) } : undefined,
   };
 }
@@ -79,7 +111,10 @@ export async function processInvoice(text: string) {
   const review = (reason: string) => ({ decision: 'Review', reason, requested });
   if (extraction.reason) return review(extraction.reason);
   if (requested.po !== demo.po || requested.installment !== '1') return review('The invoice does not identify the demo installment.');
-  if (current.status === 2) return { ...await paidOutcome(demo, current, true), requested };
+  if (current.status === 2) {
+    const attempt = await demoStore(demo.local).findAttempt(attemptKey(demo, current.version));
+    return { ...await paidOutcome(demo, current, true, attempt), requested };
+  }
   if (current.status !== 1) return review('Finance has no active authorization for this installment.');
   if (requested.vendor?.toLowerCase() !== 'ravi' || current.approved.vendor !== 'Ravi') return review('The vendor does not match the authorization.');
   if (!requested.recipient || !isAddress(requested.recipient) || !isAddressEqual(requested.recipient, current.approved.recipient)) {
@@ -115,7 +150,7 @@ export async function processInvoice(text: string) {
     attempt = await store.claimAttempt(key, { hash: keccak256(raw), raw });
   }
   const updated = await snapshot(demo);
-  return { ...(updated.status === 2 ? await paidOutcome(demo, updated, true) : await receiptOutcome(demo, attempt)), requested };
+  return { ...(updated.status === 2 ? await paidOutcome(demo, updated, true, attempt) : await receiptOutcome(demo, attempt)), requested };
 }
 
 export async function showWrongWallet() {
